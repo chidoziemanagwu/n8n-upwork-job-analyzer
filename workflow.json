@@ -1,0 +1,336 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "upwork-jobs",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "10369a9c-7049-4a4f-bcf9-2aa92c4575a7",
+      "name": "Webhook - Chrome Extension",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        -1120,
+        -368
+      ],
+      "webhookId": "upwork-chrome-scraper"
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "eed9377c-b7ff-4346-83c1-d10d06e782d8",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        896,
+        -368
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookData = $input.first().json;\n\nlet jobs = [];\n\nif (Array.isArray(webhookData)) {\n  jobs = webhookData;\n} else if (webhookData.jobs && Array.isArray(webhookData.jobs)) {\n  jobs = webhookData.jobs;\n} else if (webhookData.body && Array.isArray(webhookData.body)) {\n  jobs = webhookData.body;\n} else {\n  jobs = [webhookData];\n}\n\nconsole.log(`Received ${jobs.length} jobs from Chrome extension`);\n\nif (jobs.length === 0) {\n  return [];\n}\n\nconst formattedJobs = jobs.map(job => ({\n  title: job.title || job.jobTitle || 'No title',\n  link: job.url || job.link || job.jobUrl || '',\n  posted: job.postedTime || job.posted || job.date || 'Recently posted',\n  budget: job.budget || job.price || 'See details',\n  description: job.description || job.snippet || 'Click link for details',\n  clientRating: job.clientRating || 'N/A',\n  jobType: job.jobType || job.type || 'N/A'\n}));\n\nreturn formattedJobs.map(job => ({ json: job }));"
+      },
+      "id": "fbe56438-7b55-43e8-af79-2a2d48f0c283",
+      "name": "Code - Parse Webhook Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -896,
+        -368
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.link }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c4b51554-e503-4c4d-b3d2-993e73870749",
+      "name": "IF - Has Valid Job",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -640,
+        -368
+      ]
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -672,
+        144
+      ],
+      "id": "f43a7fa2-dc9c-453a-bf55-bb975ec1606f",
+      "name": "Groq Chat Model - Analysis",
+      "credentials": {
+        "groqApi": {
+          "id": "GROQ_API_CREDENTIAL_ID",
+          "name": "Groq account (redacted)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze this Upwork job and return ONLY a valid JSON object with no extra text, no markdown, no code blocks.\n\nJob:\nTitle: {{ $('IF - Has Valid Job').item.json.title }}\nBudget: {{ $('IF - Has Valid Job').item.json.budget }}\nDescription: {{ $('IF - Has Valid Job').item.json.description }}\n\nMy expertise:\n- n8n workflow design & optimization\n- API integrations (REST, GraphQL, webhooks)\n- Data transformation & processing\n- Automation architecture\n- JavaScript/Python for custom nodes\n- Database connections (Airtable, Google Sheets, SQL)\n\nScoring:\n- 9-10: Perfect n8n project, clear scope, good budget\n- 7-8: Good automation project, may need n8n\n- 5-6: Generic automation, unclear requirements\n- 1-4: Poor fit, low budget, red flags\n\nReturn ONLY this JSON structure:\n{\n  \"score\": 1-10,\n  \"reason\": \"Brief explanation\",\n  \"red_flags\": \"Any concerns or None\",\n  \"opportunity_type\": \"Quick Win or Long-term or Learning Opportunity\"\n}",
+        "options": {
+          "systemMessage": "You are a JSON-only response bot. Return ONLY valid JSON with no markdown, no code blocks, no extra text."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -528,
+        -96
+      ],
+      "id": "01f08289-b545-4c06-9655-1ad6dd826b3c",
+      "name": "AI Agent - Job Analysis"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a compelling professional proposal for this Upwork job. Focus on my n8n and automation expertise.\n\nJob Title: {{ $('IF - Has Valid Job').item.json.title }}\nBudget: {{ $('IF - Has Valid Job').item.json.budget }}\nDescription: {{ $('IF - Has Valid Job').item.json.description }}\n\nMy skills:\n- n8n workflow automation expert\n- API integration specialist  \n- Data processing and transformation\n- Custom automation solutions\n- JavaScript/Python development\n\nWrite a professional proposal that:\n1. Shows understanding of their needs\n2. Highlights relevant n8n/automation experience\n3. Offers specific solutions\n4. Is concise but compelling\n5. Ends with a call to action\n\nReturn ONLY the proposal text, no extra commentary.",
+        "options": {
+          "systemMessage": "You are a professional proposal writer. Return ONLY the proposal text with no extra text, no markdown formatting."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -176,
+        80
+      ],
+      "id": "521acec0-e956-4e77-b6e1-6a9706c3c310",
+      "name": "AI Agent - Generate Proposal"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {
+          "temperature": 0.7
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -272,
+        256
+      ],
+      "id": "05031098-a626-4d54-a9cf-211ef965765c",
+      "name": "Groq Chat Model - Proposal",
+      "credentials": {
+        "groqApi": {
+          "id": "GROQ_API_CREDENTIAL_ID",
+          "name": "Groq account (redacted)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $('IF - Has Valid Job').item.json;\nconst aiAnalysis = $('AI Agent - Job Analysis').item.json;\nconst aiProposal = $('AI Agent - Generate Proposal').item.json;\n\n// Parse AI analysis\nlet analysis;\ntry {\n  let content = aiAnalysis.output || aiAnalysis.text || aiAnalysis.message?.content || JSON.stringify(aiAnalysis);\n  content = content.replace(/[\\s\\S]*?<\\/think>/g, '').trim();\n  content = content.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  analysis = typeof content === 'string' ? JSON.parse(content) : content;\n} catch (e) {\n  console.error('Failed to parse AI analysis:', e);\n  analysis = {\n    score: 5,\n    reason: \"Could not analyze - parsing failed\",\n    red_flags: \"Analysis error\",\n    opportunity_type: \"Unknown\"\n  };\n}\n\n// Parse proposal\nlet proposal;\ntry {\n  let content = aiProposal.output || aiProposal.text || aiProposal.message?.content || JSON.stringify(aiProposal);\n  content = content.replace(/[\\s\\S]*?<\\/think>/g, '').trim();\n  content = content.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  proposal = content;\n} catch (e) {\n  console.error('Failed to parse proposal:', e);\n  proposal = \"Unable to generate proposal at this time.\";\n}\n\nreturn {\n  json: {\n    Title: job.title,\n    Link: job.link,\n    Posted: job.posted,\n    Budget: job.budget,\n    Description: job.description,\n    Score: analysis.score || 5,\n    Reason: analysis.reason || \"No reason provided\",\n    Red_Flags: analysis.red_flags || \"None\",\n    Opportunity_Type: analysis.opportunity_type || \"Standard\",\n    Proposal_Draft: proposal\n  }\n};"
+      },
+      "id": "03547290-4bbf-4cf3-bdeb-1379bdeb2883",
+      "name": "Code - Merge Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.Score }}",
+              "operation": "largerEqual",
+              "value2": 5
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cac8cd1d-d888-4975-9073-46ccf9f9d1b9",
+      "name": "IF - High Priority",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        288,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "=🔥 *HIGH PRIORITY n8n JOB* ({{ $json.Score }}/10)\n\n*{{ $json.Title }}*\n\n💰 {{ $json.Budget }}\n📅 {{ $json.Posted }}\n\n✅ *Why it matches:*\n{{ $json.Reason }}\n\n⚠️ *Red flags:*\n{{ $json.Red_Flags }}\n\n🎯 *Type:* {{ $json.Opportunity_Type }}\n\n---\n📝 *AI-GENERATED PROPOSAL DRAFT:*\n\n{{ $json.Proposal_Draft }}\n\n---\n[Apply Now]({{ $json.Link }})\n\n*AI analysis and proposal generated via n8n workflow*",
+        "additionalFields": {}
+      },
+      "id": "d5acf861-2a99-44a4-be67-321c11fd1722",
+      "name": "Telegram - High Priority",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [
+        544,
+        64
+      ],
+      "webhookId": "7165f02f-a9be-4780-9427-33a1aa39ff5f",
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_API_CREDENTIAL_ID",
+          "name": "Telegram account (redacted)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Chrome Extension": {
+      "main": [
+        [
+          {
+            "node": "Code - Parse Webhook Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Parse Webhook Data": {
+      "main": [
+        [
+          {
+            "node": "IF - Has Valid Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Has Valid Job": {
+      "main": [
+        [
+          {
+            "node": "AI Agent - Job Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model - Analysis": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent - Job Analysis",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent - Job Analysis": {
+      "main": [
+        [
+          {
+            "node": "AI Agent - Generate Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent - Generate Proposal": {
+      "main": [
+        [
+          {
+            "node": "Code - Merge Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model - Proposal": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent - Generate Proposal",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Merge Data": {
+      "main": [
+        [
+          {
+            "node": "IF - High Priority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - High Priority": {
+      "main": [
+        [
+          {
+            "node": "Telegram - High Priority",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - High Priority": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f5af06b2ce552f605c03f75b144be39e30ee28e1badde720c2db0aa55ae0dbdc"
+  }
+}
